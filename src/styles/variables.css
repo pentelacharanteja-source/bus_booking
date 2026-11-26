@@ -1,0 +1,5 @@
+:root{
+  --burgundy:#35101D;--wine:#70283C;--rose:#B66C79;--gold:#D9AFA3;--ivory:#F7EDE8;--white:#fff;
+  --text:#2a1a20;--muted:#7a6168;--ok:#2e7d4f;--bad:#b00020;--available:#d7f2d7;--booked:#bdbdbd;
+  --radius:10px;--gap:16px;--tr:.18s ease;
+}
