@@ -1,28 +1,77 @@
-import { createContext, useContext } from 'react';
-import useLocalStorage from '../hooks/useLocalStorage.js';
+
+import { createContext, useContext, useEffect, useState } from 'react';
+import { supabase } from '../supabaseClient.js';
 
 const AuthContext = createContext();
+
 export const useAuth = () => useContext(AuthContext);
-const DEMO = { name: 'Demo User', email: 'demo@bus.test', mobile: '9876543210', password: 'Password@123' };
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useLocalStorage('user', null);
-  const [users, setUsers] = useLocalStorage('users', [DEMO]); // BACKEND: accounts will live on the server
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  // BACKEND: replace with loginUser(); store the returned token in localStorage('token').
-  const login = (id, password) => {
-    const u = users.find((x) => (x.email === id.toLowerCase() || x.mobile === id) && x.password === password);
-    if (!u) return 'Incorrect email/mobile or password';
-    setUser({ name: u.name, email: u.email, mobile: u.mobile });
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) console.error(error);
+      setUser(data.session?.user || null);
+      setLoading(false);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setUser(session?.user || null);
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const login = async (email, password) => {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password
+    });
+
+    if (error) return error.message;
+
+    setUser(data.user);
     return '';
   };
-  // BACKEND: replace with registerUser().
-  const register = (data) => {
-    if (users.some((x) => x.email === data.email.toLowerCase())) return 'An account with this email already exists';
-    setUsers([...users, { ...data, email: data.email.toLowerCase() }]);
-    setUser({ name: data.name, email: data.email.toLowerCase(), mobile: data.mobile });
+
+  const register = async (data) => {
+    const { data: result, error } = await supabase.auth.signUp({
+      email: data.email.trim().toLowerCase(),
+      password: data.password,
+      options: {
+        data: {
+          full_name: data.name.trim(),
+          phone: data.mobile.trim()
+        }
+      }
+    });
+
+    if (error) return error.message;
+
+    if (result.session) {
+      setUser(result.user);
+      return '';
+    }
+
+    return 'Account created! Please check your email and confirm your account before logging in.';
+  };
+
+  const logout = async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) return error.message;
+
+    setUser(null);
     return '';
   };
-  const logout = () => { setUser(null); localStorage.removeItem('token'); };
-  return <AuthContext.Provider value={{ user, login, register, logout }}>{children}</AuthContext.Provider>;
+
+  return (
+    <AuthContext.Provider value={{ user, login, register, logout, loading }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
